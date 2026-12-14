@@ -1,0 +1,1377 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>فواتير الاسعد</title>
+
+  <!-- إعدادات تثبيت التطبيق على شاشة الآيفون (iOS PWA) -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="فواتير الاسعد" />
+  <meta name="theme-color" content="#1b3679" />
+  <link id="apple-touch-icon" rel="apple-touch-icon" sizes="512x512" href="" />
+  <link id="favicon-icon" rel="icon" type="image/png" href="" />
+  <link id="pwa-manifest" rel="manifest" href="" />
+
+  <!-- خط القاهرة لوضوح الطباعة والفواتير -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+  <!-- مكتبة Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- مكتبة html2canvas لتصدير الفاتورة كصورة عالية الجودة -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+
+  <style>
+    body {
+      font-family: 'Cairo', sans-serif;
+      background-color: #f1f5f9;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* ألوان الفاتورة الأصلية */
+    .inv-red { color: #b71c1c; }
+    .inv-border-red { border-color: #b71c1c; }
+    .inv-blue { color: #1b3679; }
+    .inv-border-blue { border-color: #1b3679; }
+    .inv-bg-blue { background-color: #1b3679; }
+
+    /* تنسيق ورقة الفاتورة A4 */
+    .invoice-paper {
+      width: 210mm;
+      min-height: 292mm;
+      background: #ffffff;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.12);
+      position: relative;
+      box-sizing: border-box;
+      padding: 10mm 12mm;
+      margin: 0 auto;
+    }
+
+    /* خط اليد للبيانات المعبأة */
+    .handwritten-text {
+      color: #1e293b;
+      font-weight: 700;
+    }
+
+    /* تنسيق الطباعة */
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 0;
+      }
+      body {
+        background: #ffffff !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      .preview-wrapper {
+        padding: 0 !important;
+        overflow: visible !important;
+        display: block !important;
+      }
+      .invoice-paper {
+        box-shadow: none !important;
+        margin: 0 !important;
+        width: 100% !important;
+        min-height: auto !important;
+        page-break-after: avoid;
+      }
+    }
+
+    /* تحسين التمرير على الآيفون لمعاينة A4 */
+    .preview-wrapper {
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+  </style>
+</head>
+<body class="text-slate-800 pb-20 lg:pb-6">
+
+  <!-- إشعار عائم -->
+  <div id="toast" class="no-print fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-50 hidden bg-slate-900/95 text-white px-5 py-3 rounded-2xl shadow-2xl text-sm font-bold flex items-center gap-2 transition-all whitespace-nowrap">
+    <span id="toast-icon">✅</span>
+    <span id="toast-msg">تمت العملية بنجاح</span>
+  </div>
+
+  <!-- شريط تثبيت التطبيق على شاشة الآيفون -->
+  <div id="ios-install-banner" class="no-print hidden bg-gradient-to-l from-[#1b3679] to-blue-900 text-white px-4 py-2.5 text-xs flex items-center justify-between gap-2 border-b border-blue-700">
+    <div class="flex items-center gap-2.5">
+      <img id="banner-app-icon" src="" alt="فواتير الاسعد" class="w-9 h-9 rounded-xl shadow border border-white/20 flex-shrink-0" />
+      <div>
+        <div class="font-extrabold text-sm">ثبّت "فواتير الاسعد" على شاشة الآيفون</div>
+        <div class="text-blue-200 text-[11px]">افتحه كتطبيق مستقل بضغطة واحدة بدون متصفح</div>
+      </div>
+    </div>
+    <div class="flex items-center gap-1.5 flex-shrink-0">
+      <button onclick="openIosGuideModal()" class="bg-white text-[#1b3679] font-extrabold px-3 py-1.5 rounded-xl text-xs shadow">
+        طريقة التثبيت
+      </button>
+      <button onclick="dismissIosBanner()" class="text-blue-200 hover:text-white px-2 py-1 font-bold text-base">✕</button>
+    </div>
+  </div>
+
+  <!-- شريط الأدوات العلوي -->
+  <header class="no-print bg-[#1b3679] text-white shadow-md sticky top-0 z-40">
+    <div class="max-w-7xl mx-auto px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <img id="header-app-icon" src="" alt="فواتير الاسعد" class="w-10 h-10 rounded-xl shadow border border-white/20 bg-white" />
+        <div>
+          <h1 class="font-black text-base sm:text-lg leading-tight">فواتير الاسعد</h1>
+          <p class="text-[11px] text-blue-200">مركز الأسعد لحديد التسليح - فرع عطبرة</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+        <button onclick="openConverterModal()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 px-2.5 sm:px-3 py-2 rounded-xl text-xs font-extrabold transition flex items-center gap-1 shadow">
+          <span>🧮</span>
+          <span>حاسبة الطن والسيخ</span>
+        </button>
+        <button onclick="openPricesModal()" class="bg-blue-800 hover:bg-blue-700 text-white px-2.5 sm:px-3 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1 border border-blue-600">
+          <span>⚙️</span>
+          <span>الأسعار والأوزان</span>
+        </button>
+        <button onclick="shareOrDownloadImage()" id="btn-share-img" class="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-2 rounded-xl text-xs font-extrabold transition flex items-center gap-1.5 shadow">
+          <span>📤</span>
+          <span>مشاركة / واتساب</span>
+        </button>
+        <button onclick="window.print()" class="hidden sm:flex bg-[#b71c1c] hover:bg-red-700 text-white px-3 py-2 rounded-xl text-xs font-bold transition items-center gap-1 shadow">
+          <span>🖨️</span>
+          <span>طباعة / PDF</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- أزرار التنقل السريع للجوال بين الإدخال والمعاينة -->
+  <div class="no-print lg:hidden sticky top-[60px] z-30 bg-white/95 backdrop-blur border-b border-slate-200 px-3 py-2 flex gap-2 shadow-xs">
+    <button id="tab-btn-editor" onclick="switchMobileTab('editor')" class="flex-1 py-2 rounded-xl text-xs font-extrabold bg-[#1b3679] text-white transition">
+      📝 إدخال الأصناف والبيانات
+    </button>
+    <button id="tab-btn-preview" onclick="switchMobileTab('preview')" class="flex-1 py-2 rounded-xl text-xs font-extrabold bg-slate-100 text-slate-700 transition">
+      👁️ معاينة الفاتورة (<span id="mobile-tab-count">0</span>)
+    </button>
+  </div>
+
+  <!-- المحتوى الرئيسي -->
+  <main class="max-w-7xl mx-auto p-3 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+    <!-- لوحة التحكم وإدخال البيانات -->
+    <section id="section-editor" class="no-print lg:col-span-5 bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h2 class="font-extrabold text-base sm:text-lg text-[#1b3679] flex items-center gap-2">
+          <span>📝</span>
+          <span>بيانات الفاتورة والأصناف</span>
+        </h2>
+        <button onclick="resetInvoice()" class="text-xs bg-red-50 hover:bg-red-100 text-[#b71c1c] font-bold px-3 py-1.5 rounded-xl transition">
+          فاتورة جديدة
+        </button>
+      </div>
+
+      <!-- بيانات العميل والفاتورة -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">اسم السيد / العميل</label>
+          <input type="text" id="inp-customer" placeholder="مثال: محمد جويلي" oninput="updatePreview()"
+            class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-bold focus:outline-none focus:border-[#1b3679]" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">رقم هاتف العميل (اختياري)</label>
+          <input type="tel" id="inp-phone" placeholder="مثال: 0912345678" oninput="updatePreview()"
+            class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-bold focus:outline-none focus:border-[#1b3679]" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">التاريخ</label>
+          <input type="text" id="inp-date" oninput="updatePreview()"
+            class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-bold focus:outline-none focus:border-[#1b3679]" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">رقم الفاتورة</label>
+          <div class="flex gap-1.5">
+            <input type="text" id="inp-inv-no" placeholder="تلقائي أو فارغ" oninput="updatePreview()"
+              class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-bold focus:outline-none focus:border-[#1b3679]" />
+            <button type="button" onclick="generateInvoiceNo()" title="توليد رقم" class="bg-slate-100 hover:bg-slate-200 px-3 rounded-xl text-sm font-bold text-slate-700">🔄</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- صندوق إضافة الصنف (يدعم البيع بالطن أو بالسيخة/اللفة) -->
+      <div class="bg-slate-50 p-3.5 rounded-2xl border border-slate-200 space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-extrabold text-[#1b3679]">➕ إضافة صنف للفاتورة</span>
+          <span id="rows-counter" class="text-xs font-bold text-slate-500 bg-white px-2 py-0.5 rounded-lg border border-slate-200">0 / 10 صفوف</span>
+        </div>
+
+        <!-- اختيار الصنف -->
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">1. اختر الصنف</label>
+          <select id="select-preset-item" onchange="onSelectPresetItem()"
+            class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-extrabold text-slate-800 focus:outline-none focus:border-[#1b3679]">
+          </select>
+        </div>
+
+        <!-- حقل الصنف المخصص -->
+        <div id="custom-item-box" class="hidden">
+          <label class="block text-xs font-bold text-slate-600 mb-1">اسم الصنف المخصص</label>
+          <input type="text" id="inp-custom-name" placeholder="اكتب اسم الصنف هنا..."
+            class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-bold focus:outline-none focus:border-[#1b3679]" />
+        </div>
+
+        <!-- اختيار نظام البيع: بالطن أم بالسيخة / باللفة -->
+        <div id="sell-mode-container">
+          <label class="block text-xs font-bold text-slate-600 mb-1">2. طريقة البيع (بالطن أم بالقطعة)</label>
+          <div class="grid grid-cols-2 gap-2 bg-slate-200/80 p-1 rounded-xl">
+            <button type="button" id="btn-mode-ton" onclick="setSellMode('ton')"
+              class="py-2 rounded-lg text-xs font-extrabold transition bg-[#1b3679] text-white shadow-xs">
+              📦 بالطن (جملة)
+            </button>
+            <button type="button" id="btn-mode-piece" onclick="setSellMode('piece')"
+              class="py-2 rounded-lg text-xs font-extrabold transition text-slate-700 hover:bg-white/60">
+              🔩 بالسيخة / باللفة (تجزئة)
+            </button>
+          </div>
+          <div id="ratio-info-badge" class="mt-1.5 text-[11px] font-bold text-[#1b3679] bg-blue-50 border border-blue-100 rounded-lg px-2.5 py-1 flex items-center justify-between">
+            <span id="ratio-text">الطن = 92 سيخة</span>
+            <span id="single-piece-calc-hint" class="text-emerald-700">سعر السيخة ≈ 135,870</span>
+          </div>
+        </div>
+
+        <!-- الكمية وسعر الوحدة -->
+        <div class="grid grid-cols-12 gap-2">
+          <div class="col-span-5">
+            <label id="lbl-qty" class="block text-xs font-bold text-slate-600 mb-1">الكمية (بالطن)</label>
+            <input type="number" step="any" min="0" id="inp-qty" placeholder="مثال: 9" oninput="updateLiveItemCalc()"
+              class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-extrabold text-center focus:outline-none focus:border-[#1b3679]" />
+          </div>
+          <div class="col-span-7">
+            <label id="lbl-price" class="block text-xs font-bold text-slate-600 mb-1">سعر الطن (جنيه)</label>
+            <input type="number" step="any" min="0" id="inp-price" placeholder="12500000" oninput="updateLiveItemCalc()"
+              class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-extrabold text-center focus:outline-none focus:border-[#1b3679]" />
+          </div>
+        </div>
+
+        <!-- شريط معاينة حساب الصنف قبل الإضافة -->
+        <div id="live-item-summary" class="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs flex items-center justify-between">
+          <span class="text-slate-500 font-bold" id="live-equiv-text">أدخل الكمية لحساب المجموع</span>
+          <span class="font-black text-[#b71c1c] text-sm" id="live-row-total">0 جنيه</span>
+        </div>
+
+        <button type="button" onclick="addItemToInvoice()"
+          class="w-full bg-[#1b3679] hover:bg-blue-900 active:scale-[0.99] text-white font-extrabold py-3 rounded-xl text-sm shadow transition flex items-center justify-center gap-2">
+          <span>⬇️</span>
+          <span>إضافة الصنف للفاتورة</span>
+        </button>
+      </div>
+
+      <!-- قائمة الأصناف المضافة حالياً -->
+      <div class="space-y-2">
+        <div class="flex items-center justify-between">
+          <h3 class="text-xs font-extrabold text-slate-600">الأصناف المضافة في الفاتورة:</h3>
+          <span id="editor-grand-total" class="text-xs font-black text-[#1b3679]">الإجمالي: 0</span>
+        </div>
+        <div id="added-items-list" class="space-y-2 max-h-64 overflow-y-auto pr-1">
+        </div>
+      </div>
+
+      <!-- المدفوع والختم والتوقيع -->
+      <div class="border-t border-slate-100 pt-3 space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">المبلغ المدفوع (اتركه 0 إذا لم يُدفع شيء)</label>
+          <input type="number" min="0" id="inp-paid" value="0" oninput="updatePreview()"
+            class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-extrabold focus:outline-none focus:border-[#1b3679]" />
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 bg-blue-50/80 p-3 rounded-xl border border-blue-100">
+          <label class="flex items-center gap-2 cursor-pointer select-none">
+            <input type="checkbox" id="chk-signature" checked onchange="updatePreview()" class="w-4 h-4 accent-[#1b3679] rounded" />
+            <span class="text-xs sm:text-sm font-bold text-[#1b3679]">إظهار التوقيع</span>
+          </label>
+
+          <label class="flex items-center gap-2 cursor-pointer select-none">
+            <input type="checkbox" id="chk-stamp" checked onchange="updatePreview()" class="w-4 h-4 accent-[#1b3679] rounded" />
+            <span class="text-xs sm:text-sm font-bold text-[#1b3679]">إظهار الختم الأزرق</span>
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <!-- منطقة معاينة الفاتورة الحية (مطابقة للأصل 100%) -->
+    <section id="section-preview" class="hidden lg:block lg:col-span-7 preview-wrapper pb-8">
+      <div class="no-print mb-2 flex items-center justify-between text-xs text-slate-500 px-1">
+        <span>👁️ معاينة حية للفاتورة (اسحب أفقياً لرؤية الورقة كاملة)</span>
+        <button onclick="shareOrDownloadImage()" class="text-emerald-700 font-extrabold underline">📤 حفظ / إرسال واتساب</button>
+      </div>
+
+      <!-- ورقة الفاتورة الفعلية التي يتم طباعتها أو تصويرها -->
+      <div id="invoice-capture-area" class="invoice-paper select-none">
+
+        <!-- 1. الترويسة العلوية داخل إطار أزرق منحني -->
+        <div class="border-[2.5px] inv-border-blue rounded-[22px] px-4 py-2.5 relative flex items-center justify-between bg-white">
+          <!-- الشعار الأيمن -->
+          <div class="w-20 h-20 flex-shrink-0 flex items-center justify-center">
+            <svg viewBox="0 0 120 110" class="w-full h-full">
+              <g fill="#1b3679">
+                <circle cx="60" cy="52" r="34" />
+                <rect x="55" y="10" width="10" height="10" rx="2" />
+                <rect x="55" y="84" width="10" height="10" rx="2" />
+                <rect x="18" y="47" width="10" height="10" rx="2" />
+                <rect x="92" y="47" width="10" height="10" rx="2" />
+                <rect x="28" y="20" width="10" height="10" rx="2" transform="rotate(-45 33 25)" />
+                <rect x="82" y="74" width="10" height="10" rx="2" transform="rotate(-45 87 79)" />
+                <rect x="82" y="20" width="10" height="10" rx="2" transform="rotate(45 87 25)" />
+                <rect x="28" y="74" width="10" height="10" rx="2" transform="rotate(45 33 79)" />
+              </g>
+              <circle cx="60" cy="52" r="24" fill="#ffffff" stroke="#1b3679" stroke-width="2" />
+              <g stroke="#475569" stroke-width="3.2" stroke-linecap="round">
+                <line x1="42" y1="62" x2="76" y2="42" />
+                <line x1="45" y1="67" x2="79" y2="47" />
+                <line x1="40" y1="56" x2="72" y2="37" />
+                <line x1="48" y1="71" x2="80" y2="53" />
+              </g>
+              <g stroke="#cbd5e1" stroke-width="1">
+                <line x1="48" y1="58" x2="50" y2="61" />
+                <line x1="54" y1="54" x2="56" y2="57" />
+                <line x1="60" y1="51" x2="62" y2="54" />
+                <line x1="66" y1="47" x2="68" y2="50" />
+                <line x1="51" y1="63" x2="53" y2="66" />
+                <line x1="57" y1="59" x2="59" y2="62" />
+                <line x1="63" y1="56" x2="65" y2="59" />
+              </g>
+              <path d="M 12 88 Q 60 72 108 88 L 108 92 Q 60 78 12 92 Z" fill="#1b3679" />
+            </svg>
+          </div>
+
+          <!-- النصوص الوسطى للترويسة -->
+          <div class="text-center flex-1 px-2">
+            <h1 class="inv-red font-black text-[27px] leading-tight tracking-tight">
+              مركز الأسعد لحديد التسليح
+            </h1>
+            <p class="inv-blue font-extrabold text-[19px] mt-0.5">
+              فرع عطبرة
+            </p>
+          </div>
+
+          <!-- الشعار الأيسر -->
+          <div class="w-20 h-20 flex-shrink-0 flex items-center justify-center">
+            <svg viewBox="0 0 120 110" class="w-full h-full">
+              <g fill="#1b3679">
+                <circle cx="60" cy="52" r="34" />
+                <rect x="55" y="10" width="10" height="10" rx="2" />
+                <rect x="55" y="84" width="10" height="10" rx="2" />
+                <rect x="18" y="47" width="10" height="10" rx="2" />
+                <rect x="92" y="47" width="10" height="10" rx="2" />
+                <rect x="28" y="20" width="10" height="10" rx="2" transform="rotate(-45 33 25)" />
+                <rect x="82" y="74" width="10" height="10" rx="2" transform="rotate(-45 87 79)" />
+                <rect x="82" y="20" width="10" height="10" rx="2" transform="rotate(45 87 25)" />
+                <rect x="28" y="74" width="10" height="10" rx="2" transform="rotate(45 33 79)" />
+              </g>
+              <circle cx="60" cy="52" r="24" fill="#ffffff" stroke="#1b3679" stroke-width="2" />
+              <g stroke="#475569" stroke-width="3.2" stroke-linecap="round">
+                <line x1="42" y1="62" x2="76" y2="42" />
+                <line x1="45" y1="67" x2="79" y2="47" />
+                <line x1="40" y1="56" x2="72" y2="37" />
+                <line x1="48" y1="71" x2="80" y2="53" />
+              </g>
+              <g stroke="#cbd5e1" stroke-width="1">
+                <line x1="48" y1="58" x2="50" y2="61" />
+                <line x1="54" y1="54" x2="56" y2="57" />
+                <line x1="60" y1="51" x2="62" y2="54" />
+                <line x1="66" y1="47" x2="68" y2="50" />
+                <line x1="51" y1="63" x2="53" y2="66" />
+                <line x1="57" y1="59" x2="59" y2="62" />
+                <line x1="63" y1="56" x2="65" y2="59" />
+              </g>
+              <path d="M 12 88 Q 60 72 108 88 L 108 92 Q 60 78 12 92 Z" fill="#1b3679" />
+            </svg>
+          </div>
+
+          <!-- كبسولة اسم المالك متداخلة أسفل الإطار الأزرق -->
+          <div class="absolute -bottom-4 left-1/2 -translate-x-1/2 bg-white border-[1.8px] inv-border-red rounded-full px-6 py-0.5 shadow-xs whitespace-nowrap">
+            <span class="inv-blue font-extrabold text-[15px]">فضل المولى سرالختم النور</span>
+          </div>
+        </div>
+
+        <!-- 2. كبسولة عنوان الفاتورة المبدئية -->
+        <div class="mt-6 flex justify-center">
+          <div class="border-[1.8px] inv-border-blue rounded-full px-5 py-0.5 text-center bg-white leading-tight">
+            <div class="font-extrabold text-[14px] text-slate-900">فاتورة مبدئية</div>
+            <div class="inv-red font-extrabold text-[12px] tracking-wide" dir="ltr">PROFORMA INVOICE</div>
+          </div>
+        </div>
+
+        <!-- 3. بيانات الترويسة الفرعية (يمين ويسار) -->
+        <div class="grid grid-cols-12 gap-2 mt-1 text-[13px] font-bold">
+          <div class="col-span-7 space-y-1.5 pr-1">
+            <div class="flex items-baseline gap-2">
+              <span class="text-slate-900 w-24 flex-shrink-0">التاريخ</span>
+              <div class="flex-1 border-b border-dotted border-slate-500 text-center handwritten-text text-[14px] pb-0.5" id="view-date">
+                14/12/2026
+              </div>
+            </div>
+            <div class="flex items-baseline gap-2">
+              <span class="text-slate-900 flex-shrink-0">البريد الإلكتروني</span>
+              <span class="inv-red font-bold text-[13px]" dir="ltr">ahmed092928@gmail.com</span>
+            </div>
+            <div class="flex items-baseline gap-2">
+              <span class="text-slate-900 w-24 flex-shrink-0">رقم الهاتف</span>
+              <div class="flex-1 border-b border-dotted border-slate-500 text-center handwritten-text text-[14px] min-h-[20px] pb-0.5" id="view-phone"></div>
+            </div>
+            <div class="flex items-baseline gap-2">
+              <span class="text-slate-900 w-24 flex-shrink-0">السيد</span>
+              <div class="flex-1 border-b border-dotted border-slate-500 text-center handwritten-text text-[15px] min-h-[22px] pb-0.5" id="view-customer"></div>
+            </div>
+          </div>
+
+          <div class="col-span-5 space-y-1 pl-1 text-[12px]">
+            <div class="flex items-baseline gap-2">
+              <span class="text-slate-900 flex-shrink-0 font-extrabold">رقم الفاتورة</span>
+              <div class="flex-1 border-b border-dotted border-slate-500 text-center handwritten-text text-[13px] min-h-[18px]" id="view-inv-no"></div>
+            </div>
+            <div class="pt-0.5 leading-snug">
+              <div>
+                <span class="text-slate-900 font-extrabold">أحمد فضل المولى</span>
+                <span class="inv-red font-extrabold mr-1">رقم الهاتف : 0123646660</span>
+              </div>
+              <div>
+                <span class="text-slate-900 font-extrabold">محمد المعتصم فضل</span>
+                <span class="inv-red font-extrabold mr-1">رقم الهاتف : 0123897570</span>
+              </div>
+              <div class="mt-0.5 text-center">
+                <span class="text-slate-900 font-extrabold">العنوان : </span>
+                <span class="inv-red font-extrabold">عطبرة - المنطقة الصناعية الجديدة</span>
+                <div class="inv-red font-extrabold">جوار طرمبة يونايتد</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4. جدول الأصناف الرئيسي (10 صفوف ثابتة بإطار أحمر مطابق للصورة) -->
+        <div class="mt-3 border-[1.6px] inv-border-red">
+          <table class="w-full border-collapse text-center">
+            <thead>
+              <tr class="border-b-[1.6px] inv-border-red text-slate-900 font-extrabold text-[15px] h-9 bg-white">
+                <th class="border-l-[1.6px] inv-border-red w-[42%]">البيان</th>
+                <th class="border-l-[1.6px] inv-border-red w-[20%]">سعر الوحدة</th>
+                <th class="border-l-[1.6px] inv-border-red w-[16%]">العدد</th>
+                <th class="w-[22%]">المجموع</th>
+              </tr>
+            </thead>
+            <tbody id="invoice-table-body" class="text-[14.5px] handwritten-text">
+            </tbody>
+          </table>
+
+          <!-- قسم الإجماليات والتفقيط أسفل الجدول -->
+          <div class="grid grid-cols-12 border-t-[1.6px] inv-border-red">
+            <div class="col-span-6 border-l-[1.6px] inv-border-red p-2.5 flex flex-col justify-between min-h-[105px]">
+              <div class="text-center font-extrabold text-[13.5px] text-slate-900">المبلغ بالحروف</div>
+              <div id="view-amount-words" class="text-center handwritten-text text-[14.5px] leading-relaxed my-auto px-1">
+                صفر جنيه سوداني فقط لا غير
+              </div>
+            </div>
+
+            <div class="col-span-6 grid grid-cols-12">
+              <div class="col-span-5 border-l-[1.6px] border-b-[1.6px] inv-border-red flex items-center justify-center font-extrabold text-[15px] inv-red h-[35px]">
+                المجموع
+              </div>
+              <div id="view-total" class="col-span-7 border-b-[1.6px] inv-border-red flex items-center justify-center handwritten-text text-[15px] h-[35px]" dir="ltr">
+                0
+              </div>
+
+              <div class="col-span-5 border-l-[1.6px] border-b-[1.6px] inv-border-red flex items-center justify-center font-extrabold text-[15px] text-slate-900 h-[35px]">
+                المدفوع
+              </div>
+              <div id="view-paid" class="col-span-7 border-b-[1.6px] inv-border-red flex items-center justify-center handwritten-text text-[15px] h-[35px]" dir="ltr">
+                0
+              </div>
+
+              <div class="col-span-5 border-l-[1.6px] inv-border-red bg-[#cccccc] flex items-center justify-center font-extrabold text-[15px] inv-red h-[35px]">
+                الباقي
+              </div>
+              <div id="view-remaining" class="col-span-7 bg-[#cccccc] flex items-center justify-center handwritten-text text-[15px] h-[35px]" dir="ltr">
+                0
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 5. التوقيع والختم وبيانات الحساب البنكي -->
+        <div class="mt-4 relative pt-2">
+          <!-- الختم الرسمي الأزرق -->
+          <div id="view-stamp" class="absolute left-3 -top-2 w-36 h-24 pointer-events-none select-none opacity-90 -rotate-6">
+            <svg viewBox="0 0 220 140" class="w-full h-full">
+              <ellipse cx="110" cy="70" rx="102" ry="60" fill="none" stroke="#1b3679" stroke-width="3" />
+              <ellipse cx="110" cy="70" rx="95" ry="53" fill="none" stroke="#1b3679" stroke-width="1.2" />
+              <ellipse cx="110" cy="70" rx="64" ry="33" fill="none" stroke="#1b3679" stroke-width="1.2" />
+
+              <defs>
+                <path id="topArc" d="M 28,70 A 82,42 0 1,1 192,70" />
+                <path id="bottomArc" d="M 35,76 A 75,38 0 0,0 185,76" />
+              </defs>
+
+              <text fill="#1b3679" font-size="13.5" font-weight="800" font-family="Cairo, sans-serif">
+                <textPath href="#topArc" startOffset="50%" text-anchor="middle">مركز الأسعد لحديد التسليح</textPath>
+              </text>
+
+              <text fill="#1b3679" font-size="13" font-weight="800" font-family="Cairo, sans-serif">
+                <textPath href="#bottomArc" startOffset="50%" text-anchor="middle">★ فرع عطبرة ★</textPath>
+              </text>
+
+              <circle cx="110" cy="70" r="22" fill="none" stroke="#1b3679" stroke-width="2" stroke-dasharray="4 2" />
+              <g stroke="#1b3679" stroke-width="2.2" stroke-linecap="round">
+                <line x1="96" y1="76" x2="122" y2="61" />
+                <line x1="99" y1="80" x2="125" y2="65" />
+                <line x1="95" y1="71" x2="119" y2="57" />
+              </g>
+            </svg>
+          </div>
+
+          <div class="flex items-end gap-2 pr-2">
+            <span class="font-extrabold text-[13.5px] text-slate-900">التوقيـــــــع</span>
+            <div class="w-56 border-b border-dotted border-slate-600 relative h-7 flex items-center justify-center">
+              <svg id="view-signature" viewBox="0 0 180 50" class="w-40 h-11 -mb-2">
+                <path d="M 25 32 C 45 12, 75 10, 88 26 C 95 35, 72 42, 65 30 C 60 20, 95 15, 118 28 C 130 34, 145 18, 158 24"
+                  fill="none" stroke="#1e3a8a" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" />
+                <path d="M 45 38 Q 95 32 145 37" fill="none" stroke="#1e3a8a" stroke-width="1.5" stroke-linecap="round" />
+              </svg>
+            </div>
+          </div>
+
+          <div class="mt-2 pr-2 text-[12.5px] font-extrabold">
+            <span class="text-slate-900">بيانات الدفع : </span>
+            <span class="inv-red">بنك الخرطوم - فرع عطبرة رقم الحساب : </span>
+            <span class="inv-red text-[14px]">2599110</span>
+            <span class="inv-red mr-1">أحمد فضل المولى سر الختم</span>
+          </div>
+        </div>
+
+      </div>
+    </section>
+  </main>
+
+  <!-- نافذة تعديل الأسعار والأوزان (سعر الطن وعدد السيخ في الطن) -->
+  <div id="prices-modal" class="no-print fixed inset-0 bg-black/60 z-50 hidden items-center justify-center p-3">
+    <div class="bg-white rounded-2xl max-w-xl w-full p-4 sm:p-5 shadow-2xl space-y-3 max-h-[90vh] flex flex-col">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div>
+          <h3 class="font-extrabold text-base text-[#1b3679]">⚙️ أسعار الطن وعدد السيخ / اللفات</h3>
+          <p class="text-[11px] text-slate-500">يتم حساب سعر السيخة الواحدة تلقائياً بقسمة سعر الطن على العدد في الطن</p>
+        </div>
+        <button onclick="closePricesModal()" class="text-slate-400 hover:text-slate-700 font-bold text-xl px-2">✕</button>
+      </div>
+
+      <div id="modal-prices-list" class="space-y-2.5 overflow-y-auto flex-1 pr-1">
+      </div>
+
+      <div class="flex items-center justify-between pt-3 border-t border-slate-100">
+        <button onclick="resetCatalogDefaults()" class="px-3 py-2 rounded-xl text-xs font-bold text-red-600 hover:bg-red-50">استعادة الافتراضي</button>
+        <div class="flex gap-2">
+          <button onclick="closePricesModal()" class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700">إلغاء</button>
+          <button onclick="saveDefaultPrices()" class="px-5 py-2 rounded-xl text-xs font-extrabold bg-[#1b3679] hover:bg-blue-900 text-white shadow">حفظ التعديلات</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- نافذة حاسبة التحويل السريعة (طن ↔ سيخة / لفة) -->
+  <div id="converter-modal" class="no-print fixed inset-0 bg-black/60 z-50 hidden items-center justify-center p-3">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 class="font-extrabold text-base text-[#1b3679]">🧮 حاسبة تحويل الطن والسيخ</h3>
+        <button onclick="closeConverterModal()" class="text-slate-400 hover:text-slate-700 font-bold text-xl px-2">✕</button>
+      </div>
+
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">اختر المقاس / الصنف</label>
+          <select id="conv-item-select" onchange="runConverter()"
+            class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm font-extrabold">
+          </select>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">الكمية بالطن</label>
+            <input type="number" step="any" id="conv-tons" placeholder="مثال: 2.5" oninput="convertFromTons()"
+              class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-extrabold text-center focus:border-[#1b3679] focus:outline-none" />
+          </div>
+          <div>
+            <label id="conv-pieces-lbl" class="block text-xs font-bold text-slate-600 mb-1">العدد بالسيخة</label>
+            <input type="number" step="any" id="conv-pieces" placeholder="مثال: 150" oninput="convertFromPieces()"
+              class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-extrabold text-center focus:border-[#1b3679] focus:outline-none" />
+          </div>
+        </div>
+
+        <div id="conv-result-box" class="bg-blue-50 border border-blue-200 rounded-xl p-3 text-center space-y-1">
+          <div class="text-xs font-bold text-slate-600" id="conv-rate-info">الطن فيه 92 سيخة</div>
+          <div class="text-sm font-black text-[#1b3679]" id="conv-money-info">التكلفة التقديرية: 0 جنيه</div>
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeConverterModal()" class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-700">إغلاق</button>
+        <button onclick="transferConverterToInvoice()" class="px-4 py-2 rounded-xl text-xs font-extrabold bg-emerald-600 text-white shadow">
+          ➕ إدراج في الفاتورة بالسيخة
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- نافذة شرح التثبيت على الآيفون -->
+  <div id="ios-guide-modal" class="no-print fixed inset-0 bg-black/60 z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-4 text-center">
+      <img id="modal-app-icon" src="" alt="فواتير الاسعد" class="w-16 h-16 rounded-2xl mx-auto shadow-md border border-slate-200" />
+      <h3 class="font-black text-lg text-[#1b3679]">تثبيت "فواتير الاسعد" على الآيفون</h3>
+      <div class="text-right space-y-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-700">
+        <div class="flex items-start gap-2.5">
+          <span class="bg-[#1b3679] text-white w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0">1</span>
+          <span>افتح هذه الصفحة في متصفح <strong>Safari</strong> على الآيفون، ثم اضغط على أيقونة المشاركة <strong>(مربع وبداخله سهم للأعلى ⬆️)</strong> في أسفل الشاشة.</span>
+        </div>
+        <div class="flex items-start gap-2.5">
+          <span class="bg-[#1b3679] text-white w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0">2</span>
+          <span>مرر القائمة للأسفل واختر <strong>"إضافة إلى الصفحة الرئيسية" (Add to Home Screen)</strong> ثم اضغط <strong>"إضافة"</strong>.</span>
+        </div>
+      </div>
+      <button onclick="closeIosGuideModal()" class="w-full bg-[#1b3679] text-white font-extrabold py-2.5 rounded-xl text-sm shadow">
+        فهمت، شكراً
+      </button>
+    </div>
+  </div>
+
+  <script>
+    // قائمة الأصناف الكاملة مع عدد السيخ / اللفات الدقيق في الطن الواحد
+    const DEFAULT_CATALOG = [
+      { id: 'item_3l', name: 'سيخ 3 لينيا', tonPrice: 12500000, piecesPerTon: 135, pieceUnit: 'سيخة', hasTonRatio: true },
+      { id: 'item_4l', name: 'سيخ 4 لينيا', tonPrice: 12500000, piecesPerTon: 92, pieceUnit: 'سيخة', hasTonRatio: true },
+      { id: 'item_5l', name: 'سيخ 5 لينيا', tonPrice: 12500000, piecesPerTon: 52, pieceUnit: 'سيخة', hasTonRatio: true },
+      { id: 'item_25s', name: 'سيخ 2.5 شرشر', tonPrice: 13000000, piecesPerTon: 210, pieceUnit: 'سيخة', hasTonRatio: true },
+      { id: 'item_2l_47', name: 'سيخ 2 لينيا 4.7', tonPrice: 12500000, piecesPerTon: 750, pieceUnit: 'سيخة', hasTonRatio: true },
+      { id: 'item_2l_49', name: 'سيخ 2 لينيا 4.9', tonPrice: 12500000, piecesPerTon: 750, pieceUnit: 'سيخة', hasTonRatio: true },
+      { id: 'item_2l_55', name: 'سيخ 2 لينيا 5.5', tonPrice: 12500000, piecesPerTon: 750, pieceUnit: 'سيخة', hasTonRatio: true },
+      { id: 'item_wire_25', name: 'سلك رباط 25 كيلو', tonPrice: 14000000, piecesPerTon: 40, pieceUnit: 'لفة', hasTonRatio: true },
+      { id: 'item_wire_1', name: 'سلك رباط 1 كيلو', tonPrice: 14000000, piecesPerTon: 1000, pieceUnit: 'كيلو', hasTonRatio: true }
+    ];
+
+    let catalog = [];
+    let invoiceItems = [];
+    let currentSellMode = 'ton'; // 'ton' أو 'piece'
+    const MAX_ROWS = 10;
+
+    // 1. توليد أيقونة التطبيق عالية الدقة 512x512 وملف Manifest للآيفون (PWA)
+    function setupIphonePwaAssets() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+
+      // خلفية متدرجة كحلية فخمة
+      const grad = ctx.createLinearGradient(0, 0, 512, 512);
+      grad.addColorStop(0, '#1b3679');
+      grad.addColorStop(1, '#0f214d');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 512, 512);
+
+      // إطار داخلي أبيض دائري/منحني
+      ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+      ctx.lineWidth = 10;
+      ctx.strokeRect(24, 24, 464, 464);
+
+      // رسم دائرة الشعار البيضاء في الأعلى
+      ctx.beginPath();
+      ctx.arc(256, 185, 110, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.lineWidth = 8;
+      ctx.strokeStyle = '#b71c1c';
+      ctx.stroke();
+
+      // رسم أسياخ حديد التسليح داخل الدائرة
+      ctx.strokeStyle = '#1b3679';
+      ctx.lineWidth = 14;
+      ctx.lineCap = 'round';
+      for (let i = -2; i <= 2; i++) {
+        ctx.beginPath();
+        ctx.moveTo(190 + i * 14, 230 + i * 10);
+        ctx.lineTo(310 + i * 14, 135 + i * 10);
+        ctx.stroke();
+      }
+
+      // شريط أحمر لاسم التطبيق
+      ctx.fillStyle = '#b71c1c';
+      ctx.beginPath();
+      ctx.roundRect(46, 330, 420, 115, 28);
+      ctx.fill();
+
+      // نص "فواتير الاسعد"
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 54px Cairo, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('فواتير الاسعد', 256, 388);
+
+      const iconDataUrl = canvas.toDataURL('image/png');
+
+      // ربط الأيقونة بالآيفون والمتصفح
+      document.getElementById('apple-touch-icon').href = iconDataUrl;
+      document.getElementById('favicon-icon').href = iconDataUrl;
+      document.getElementById('banner-app-icon').src = iconDataUrl;
+      document.getElementById('header-app-icon').src = iconDataUrl;
+      document.getElementById('modal-app-icon').src = iconDataUrl;
+
+      // إنشاء ملف manifest ديناميكي ليعمل كتطبيق مستقل على iOS/Android
+      const manifest = {
+        name: 'فواتير الاسعد',
+        short_name: 'فواتير الاسعد',
+        description: 'نظام الفواتير المبدئية - مركز الأسعد لحديد التسليح فرع عطبرة',
+        start_url: window.location.href,
+        display: 'standalone',
+        background_color: '#1b3679',
+        theme_color: '#1b3679',
+        dir: 'rtl',
+        lang: 'ar',
+        icons: [
+          {
+            src: iconDataUrl,
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'any maskable'
+          }
+        ]
+      };
+      const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+      document.getElementById('pwa-manifest').href = URL.createObjectURL(manifestBlob);
+
+      // إظهار شريط التثبيت على الآيفون إذا لم يكن التطبيق مثبتاً بالفعل
+      const isIos = /iphone|ipad|ipod/i.test(window.navigator.userAgent);
+      const isStandalone = window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+      const bannerDismissed = localStorage.getItem('alasoad_ios_banner_dismissed');
+      if (isIos && !isStandalone && !bannerDismissed) {
+        document.getElementById('ios-install-banner').classList.remove('hidden');
+      }
+    }
+
+    function dismissIosBanner() {
+      document.getElementById('ios-install-banner').classList.add('hidden');
+      localStorage.setItem('alasoad_ios_banner_dismissed', '1');
+    }
+
+    function openIosGuideModal() {
+      const m = document.getElementById('ios-guide-modal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function closeIosGuideModal() {
+      const m = document.getElementById('ios-guide-modal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    // 2. إدارة الأصناف والأسعار
+    function loadCatalog() {
+      try {
+        const saved = localStorage.getItem('alasoad_catalog_v2');
+        if (saved) {
+          catalog = JSON.parse(saved);
+        } else {
+          catalog = JSON.parse(JSON.stringify(DEFAULT_CATALOG));
+        }
+      } catch (e) {
+        catalog = JSON.parse(JSON.stringify(DEFAULT_CATALOG));
+      }
+      populatePresetDropdown();
+    }
+
+    function populatePresetDropdown() {
+      const select = document.getElementById('select-preset-item');
+      select.innerHTML = '';
+      catalog.forEach(item => {
+        const opt = document.createElement('option');
+        opt.value = item.id;
+        opt.textContent = `${item.name} (الطن = ${item.piecesPerTon} ${item.pieceUnit})`;
+        select.appendChild(opt);
+      });
+      const customOpt = document.createElement('option');
+      customOpt.value = 'custom';
+      customOpt.textContent = '✏️ صنف آخر (كتابة يدوية)...';
+      select.appendChild(customOpt);
+
+      onSelectPresetItem();
+    }
+
+    // التبديل بين وضع البيع بالطن أو بالسيخة/اللفة
+    function setSellMode(mode) {
+      currentSellMode = mode;
+      const btnTon = document.getElementById('btn-mode-ton');
+      const btnPiece = document.getElementById('btn-mode-piece');
+
+      if (mode === 'ton') {
+        btnTon.className = 'py-2 rounded-lg text-xs font-extrabold transition bg-[#1b3679] text-white shadow-xs';
+        btnPiece.className = 'py-2 rounded-lg text-xs font-extrabold transition text-slate-700 hover:bg-white/60';
+      } else {
+        btnPiece.className = 'py-2 rounded-lg text-xs font-extrabold transition bg-[#b71c1c] text-white shadow-xs';
+        btnTon.className = 'py-2 rounded-lg text-xs font-extrabold transition text-slate-700 hover:bg-white/60';
+      }
+
+      onSelectPresetItem();
+    }
+
+    function onSelectPresetItem() {
+      const val = document.getElementById('select-preset-item').value;
+      const customBox = document.getElementById('custom-item-box');
+      const sellModeContainer = document.getElementById('sell-mode-container');
+      const lblQty = document.getElementById('lbl-qty');
+      const lblPrice = document.getElementById('lbl-price');
+      const priceInput = document.getElementById('inp-price');
+      const btnPiece = document.getElementById('btn-mode-piece');
+
+      if (val === 'custom') {
+        customBox.classList.remove('hidden');
+        sellModeContainer.classList.add('hidden');
+        lblQty.textContent = 'الكمية / العدد';
+        lblPrice.textContent = 'سعر الوحدة';
+        priceInput.value = '';
+        updateLiveItemCalc();
+        return;
+      }
+
+      customBox.classList.add('hidden');
+      sellModeContainer.classList.remove('hidden');
+
+      const found = catalog.find(i => i.id === val);
+      if (!found) return;
+
+      btnPiece.textContent = `🔩 بالـ${found.pieceUnit} (تجزئة)`;
+
+      const singlePiecePrice = found.piecesPerTon > 0 ? Math.round(found.tonPrice / found.piecesPerTon) : 0;
+      document.getElementById('ratio-text').textContent = `الطن = ${found.piecesPerTon} ${found.pieceUnit}`;
+      document.getElementById('single-piece-calc-hint').textContent = `سعر الـ${found.pieceUnit} = ${formatNumber(singlePiecePrice)} جنيه`;
+
+      if (currentSellMode === 'ton') {
+        lblQty.textContent = 'الكمية (بالطن)';
+        lblPrice.textContent = 'سعر الطن (جنيه)';
+        priceInput.value = found.tonPrice > 0 ? found.tonPrice : '';
+      } else {
+        lblQty.textContent = `العدد (بالـ${found.pieceUnit})`;
+        lblPrice.textContent = `سعر الـ${found.pieceUnit} (جنيه)`;
+        priceInput.value = singlePiecePrice > 0 ? singlePiecePrice : '';
+      }
+
+      updateLiveItemCalc();
+    }
+
+    // حساب فوري للمجموع وما يعادله بالطن/السيخ أثناء الكتابة
+    function updateLiveItemCalc() {
+      const val = document.getElementById('select-preset-item').value;
+      const qty = parseFloat(document.getElementById('inp-qty').value) || 0;
+      const price = parseFloat(document.getElementById('inp-price').value) || 0;
+      const total = Math.round(qty * price);
+
+      document.getElementById('live-row-total').textContent = `${formatNumber(total)} جنيه`;
+
+      if (val === 'custom' || qty <= 0) {
+        document.getElementById('live-equiv-text').textContent = 'أدخل الكمية لحساب المجموع';
+        return;
+      }
+
+      const found = catalog.find(i => i.id === val);
+      if (!found) return;
+
+      if (currentSellMode === 'ton') {
+        const equivPieces = Math.round(qty * found.piecesPerTon);
+        document.getElementById('live-equiv-text').textContent = `تعادل تقريباً: ${formatNumber(equivPieces)} ${found.pieceUnit}`;
+      } else {
+        const equivTons = (qty / found.piecesPerTon).toFixed(3).replace(/\.?0+$/, '');
+        document.getElementById('live-equiv-text').textContent = `تعادل: ${equivTons} طن`;
+      }
+    }
+
+    // إضافة صنف إلى الفاتورة
+    function addItemToInvoice() {
+      if (invoiceItems.length >= MAX_ROWS) {
+        showToast('تم الوصول للحد الأقصى (10 صفوف في الفاتورة)', '⚠️');
+        return;
+      }
+
+      const presetVal = document.getElementById('select-preset-item').value;
+      const qty = parseFloat(document.getElementById('inp-qty').value);
+      const price = parseFloat(document.getElementById('inp-price').value);
+
+      if (isNaN(qty) || qty <= 0) {
+        showToast('يرجى إدخال الكمية بشكل صحيح', '⚠️');
+        return;
+      }
+      if (isNaN(price) || price < 0) {
+        showToast('يرجى إدخال السعر بشكل صحيح', '⚠️');
+        return;
+      }
+
+      let name = '';
+      let unitLabel = '';
+      let subNote = '';
+
+      if (presetVal === 'custom') {
+        name = document.getElementById('inp-custom-name').value.trim();
+        if (!name) {
+          showToast('يرجى كتابة اسم الصنف المخصص', '⚠️');
+          return;
+        }
+        unitLabel = 'عدد';
+      } else {
+        const found = catalog.find(i => i.id === presetVal);
+        name = found.name;
+        if (currentSellMode === 'ton') {
+          unitLabel = 'طن';
+          const equivPieces = Math.round(qty * found.piecesPerTon);
+          subNote = `(${formatNumber(equivPieces)} ${found.pieceUnit})`;
+        } else {
+          unitLabel = found.pieceUnit;
+          const equivTons = (qty / found.piecesPerTon).toFixed(2).replace(/\.?0+$/, '');
+          subNote = `(تعادل ${equivTons} طن)`;
+        }
+      }
+
+      invoiceItems.push({
+        id: Date.now() + Math.random(),
+        name,
+        qty,
+        unit: unitLabel,
+        price: Math.round(price),
+        total: Math.round(qty * price),
+        subNote
+      });
+
+      document.getElementById('inp-qty').value = '';
+      if (presetVal === 'custom') {
+        document.getElementById('inp-custom-name').value = '';
+      }
+
+      updateLiveItemCalc();
+      renderAddedItemsList();
+      updatePreview();
+      showToast('تمت إضافة الصنف للفاتورة', '✅');
+    }
+
+    function removeItem(index) {
+      invoiceItems.splice(index, 1);
+      renderAddedItemsList();
+      updatePreview();
+    }
+
+    function renderAddedItemsList() {
+      const container = document.getElementById('added-items-list');
+      document.getElementById('rows-counter').textContent = `${invoiceItems.length} / ${MAX_ROWS} صفوف`;
+      document.getElementById('mobile-tab-count').textContent = invoiceItems.length;
+
+      if (invoiceItems.length === 0) {
+        container.innerHTML = `<div class="text-center text-xs text-slate-400 py-4 bg-slate-50 rounded-xl border border-dashed border-slate-200">لا توجد أصناف مضافة بعد</div>`;
+        return;
+      }
+
+      container.innerHTML = invoiceItems.map((item, idx) => `
+        <div class="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs">
+          <div>
+            <div class="font-extrabold text-slate-800">${idx + 1}. ${item.name} <span class="text-[11px] font-normal text-slate-500">${item.subNote || ''}</span></div>
+            <div class="text-slate-600 mt-0.5 font-bold">
+              ${formatNumber(item.qty)} ${item.unit} × ${formatNumber(item.price)} = <span class="font-black text-[#1b3679]">${formatNumber(item.total)}</span>
+            </div>
+          </div>
+          <button onclick="removeItem(${idx})" class="bg-red-100 hover:bg-red-200 text-[#b71c1c] font-extrabold px-2.5 py-1.5 rounded-lg transition">
+            حذف
+          </button>
+        </div>
+      `).join('');
+    }
+
+    function updatePreview() {
+      document.getElementById('view-date').textContent = document.getElementById('inp-date').value || '';
+      document.getElementById('view-phone').textContent = document.getElementById('inp-phone').value || '';
+      document.getElementById('view-customer').textContent = document.getElementById('inp-customer').value || '';
+      document.getElementById('view-inv-no').textContent = document.getElementById('inp-inv-no').value || '';
+
+      const tbody = document.getElementById('invoice-table-body');
+      let rowsHtml = '';
+      let grandTotal = 0;
+
+      for (let i = 0; i < MAX_ROWS; i++) {
+        const item = invoiceItems[i];
+        const borderBottom = i < MAX_ROWS - 1 ? 'border-b-[1.4px] inv-border-red' : '';
+        if (item) {
+          grandTotal += item.total;
+          rowsHtml += `
+            <tr class="${borderBottom} h-[34px]">
+              <td class="border-l-[1.6px] inv-border-red px-2">${item.name}</td>
+              <td class="border-l-[1.6px] inv-border-red px-2" dir="ltr">${formatNumber(item.price)}</td>
+              <td class="border-l-[1.6px] inv-border-red px-2">${formatNumber(item.qty)} ${item.unit}</td>
+              <td class="px-2" dir="ltr">${formatNumber(item.total)}</td>
+            </tr>
+          `;
+        } else {
+          rowsHtml += `
+            <tr class="${borderBottom} h-[34px]">
+              <td class="border-l-[1.6px] inv-border-red"></td>
+              <td class="border-l-[1.6px] inv-border-red"></td>
+              <td class="border-l-[1.6px] inv-border-red"></td>
+              <td></td>
+            </tr>
+          `;
+        }
+      }
+      tbody.innerHTML = rowsHtml;
+
+      const paid = parseFloat(document.getElementById('inp-paid').value) || 0;
+      const remaining = Math.max(0, grandTotal - paid);
+
+      document.getElementById('view-total').textContent = formatNumber(grandTotal);
+      document.getElementById('view-paid').textContent = formatNumber(paid);
+      document.getElementById('view-remaining').textContent = formatNumber(remaining);
+      document.getElementById('editor-grand-total').textContent = `الإجمالي: ${formatNumber(grandTotal)}`;
+
+      document.getElementById('view-amount-words').textContent = tafqeetArabic(grandTotal);
+
+      const showSig = document.getElementById('chk-signature').checked;
+      const showStamp = document.getElementById('chk-stamp').checked;
+      document.getElementById('view-signature').style.display = showSig ? 'block' : 'none';
+      document.getElementById('view-stamp').style.display = showStamp ? 'block' : 'none';
+    }
+
+    function formatNumber(num) {
+      if (num === 0) return '0';
+      return Number(num).toLocaleString('en-US', { maximumFractionDigits: 2 });
+    }
+
+    // تفقيط الأرقام باللغة العربية
+    function tafqeetArabic(number) {
+      number = Math.floor(Number(number));
+      if (isNaN(number) || number <= 0) {
+        return 'صفر جنيه سوداني فقط لا غير';
+      }
+
+      const ones = ['', 'واحد', 'اثنان', 'ثلاثة', 'أربعة', 'خمسة', 'ستة', 'سبعة', 'ثمانية', 'تسعة',
+        'عشرة', 'أحد عشر', 'اثنا عشر', 'ثلاثة عشر', 'أربعة عشر', 'خمسة عشر', 'ستة عشر', 'سبعة عشر', 'ثمانية عشر', 'تسعة عشر'];
+      const tens = ['', '', 'عشرون', 'ثلاثون', 'أربعون', 'خمسون', 'ستون', 'سبعون', 'ثمانون', 'تسعون'];
+      const hundreds = ['', 'مائة', 'مائتان', 'ثلاثمائة', 'أربعمائة', 'خمسمائة', 'ستمائة', 'سبعمائة', 'ثمانمائة', 'تسعمائة'];
+
+      function convertBelowThousand(n) {
+        let parts = [];
+        const h = Math.floor(n / 100);
+        const rem = n % 100;
+        if (h > 0) parts.push(hundreds[h]);
+        if (rem > 0) {
+          if (rem < 20) {
+            parts.push(ones[rem]);
+          } else {
+            const u = rem % 10;
+            const t = Math.floor(rem / 10);
+            if (u > 0) {
+              parts.push(ones[u] + ' و' + tens[t]);
+            } else {
+              parts.push(tens[t]);
+            }
+          }
+        }
+        return parts.join(' و');
+      }
+
+      let chunks = [];
+
+      const billions = Math.floor(number / 1000000000);
+      number %= 1000000000;
+      if (billions > 0) {
+        if (billions === 1) chunks.push('مليار');
+        else if (billions === 2) chunks.push('ملياران');
+        else if (billions >= 3 && billions <= 10) chunks.push(convertBelowThousand(billions) + ' مليارات');
+        else chunks.push(convertBelowThousand(billions) + ' ملياراً');
+      }
+
+      const millions = Math.floor(number / 1000000);
+      number %= 1000000;
+      if (millions > 0) {
+        if (millions === 1) chunks.push('مليون');
+        else if (millions === 2) chunks.push('مليونان');
+        else if (millions >= 3 && millions <= 10) chunks.push(convertBelowThousand(millions) + ' ملايين');
+        else chunks.push(convertBelowThousand(millions) + ' مليوناً');
+      }
+
+      const thousands = Math.floor(number / 1000);
+      number %= 1000;
+      if (thousands > 0) {
+        if (thousands === 1) chunks.push('ألف');
+        else if (thousands === 2) chunks.push('ألفان');
+        else if (thousands >= 3 && thousands <= 10) chunks.push(convertBelowThousand(thousands) + ' آلاف');
+        else chunks.push(convertBelowThousand(thousands) + ' ألفاً');
+      }
+
+      if (number > 0) {
+        chunks.push(convertBelowThousand(number));
+      }
+
+      return chunks.join(' و') + ' جنيه فقط لا غير';
+    }
+
+    // مشاركة الفاتورة مباشرة على واتساب الآيفون أو تحميلها كصورة عالية الدقة
+    async function shareOrDownloadImage() {
+      const btn = document.getElementById('btn-share-img');
+      const originalHtml = btn.innerHTML;
+      btn.innerHTML = '<span>⏳</span><span>جاري التجهيز...</span>';
+      btn.disabled = true;
+
+      // إظهار قسم المعاينة مؤقتاً إذا كان مخفياً على الجوال لضمان تصويره بدقة كاملة
+      const previewSec = document.getElementById('section-preview');
+      const wasHidden = previewSec.classList.contains('hidden');
+      if (wasHidden) {
+        previewSec.classList.remove('hidden');
+      }
+
+      try {
+        const element = document.getElementById('invoice-capture-area');
+        const canvas = await html2canvas(element, {
+          scale: 3,
+          useCORS: true,
+          backgroundColor: '#ffffff'
+        });
+
+        const customerName = document.getElementById('inp-customer').value.trim() || 'عميل';
+        const fileName = `فاتورة_الاسعد_${customerName}.png`;
+
+        // تجربة المشاركة المباشرة للآيفون (تفتح واتساب مباشرة)
+        if (navigator.canShare && navigator.share) {
+          canvas.toBlob(async (blob) => {
+            const file = new File([blob], fileName, { type: 'image/png' });
+            if (navigator.canShare({ files: [file] })) {
+              try {
+                await navigator.share({
+                  title: `فاتورة مبدئية - ${customerName}`,
+                  text: `مركز الأسعد لحديد التسليح - فرع عطبرة\nفاتورة السيد: ${customerName}`,
+                  files: [file]
+                });
+                showToast('تمت المشاركة بنجاح', '📤');
+              } catch (shareErr) {
+                if (shareErr.name !== 'AbortError') {
+                  triggerFallbackDownload(canvas, fileName);
+                }
+              }
+            } else {
+              triggerFallbackDownload(canvas, fileName);
+            }
+          }, 'image/png');
+        } else {
+          triggerFallbackDownload(canvas, fileName);
+        }
+      } catch (err) {
+        showToast('حدث خطأ، جرب زر الطباعة / PDF', '❌');
+      } finally {
+        if (wasHidden) {
+          previewSec.classList.add('hidden');
+        }
+        btn.innerHTML = originalHtml;
+        btn.disabled = false;
+      }
+    }
+
+    function triggerFallbackDownload(canvas, fileName) {
+      const link = document.createElement('a');
+      link.download = fileName;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+      showToast('تم حفظ صورة الفاتورة في الاستوديو', '📸');
+    }
+
+    // التنقل بين الإدخال والمعاينة في شاشة الآيفون
+    function switchMobileTab(tab) {
+      const editor = document.getElementById('section-editor');
+      const preview = document.getElementById('section-preview');
+      const btnEditor = document.getElementById('tab-btn-editor');
+      const btnPreview = document.getElementById('tab-btn-preview');
+
+      if (tab === 'editor') {
+        editor.classList.remove('hidden');
+        preview.classList.add('hidden');
+        btnEditor.className = 'flex-1 py-2 rounded-xl text-xs font-extrabold bg-[#1b3679] text-white transition';
+        btnPreview.className = 'flex-1 py-2 rounded-xl text-xs font-extrabold bg-slate-100 text-slate-700 transition';
+      } else {
+        editor.classList.add('hidden');
+        preview.classList.remove('hidden');
+        btnPreview.className = 'flex-1 py-2 rounded-xl text-xs font-extrabold bg-[#1b3679] text-white transition';
+        btnEditor.className = 'flex-1 py-2 rounded-xl text-xs font-extrabold bg-slate-100 text-slate-700 transition';
+      }
+    }
+
+    // نافذة تعديل الأسعار وعدد السيخ في الطن
+    function openPricesModal() {
+      const list = document.getElementById('modal-prices-list');
+      list.innerHTML = catalog.map((item, idx) => {
+        const piecePrice = item.piecesPerTon > 0 ? Math.round(item.tonPrice / item.piecesPerTon) : 0;
+        return `
+          <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-black text-[#1b3679]">${item.name}</span>
+              <span class="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-lg border border-emerald-200">
+                سعر الـ${item.pieceUnit}: ${formatNumber(piecePrice)}
+              </span>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[10px] font-bold text-slate-500 mb-0.5">سعر الطن (جنيه)</label>
+                <input type="number" id="modal-ton-price-${idx}" value="${item.tonPrice || ''}"
+                  class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-extrabold text-center" />
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold text-slate-500 mb-0.5">عدد (${item.pieceUnit}) في الطن</label>
+                <input type="number" id="modal-pieces-${idx}" value="${item.piecesPerTon || ''}"
+                  class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-extrabold text-center" />
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+      const modal = document.getElementById('prices-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closePricesModal() {
+      const modal = document.getElementById('prices-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function saveDefaultPrices() {
+      catalog.forEach((item, idx) => {
+        const tp = parseFloat(document.getElementById(`modal-ton-price-${idx}`).value);
+        const pp = parseFloat(document.getElementById(`modal-pieces-${idx}`).value);
+        item.tonPrice = isNaN(tp) ? 0 : tp;
+        item.piecesPerTon = isNaN(pp) || pp <= 0 ? item.piecesPerTon : pp;
+      });
+      localStorage.setItem('alasoad_catalog_v2', JSON.stringify(catalog));
+      populatePresetDropdown();
+      closePricesModal();
+      showToast('تم حفظ الأسعار والأوزان بنجاح', '💾');
+    }
+
+    function resetCatalogDefaults() {
+      catalog = JSON.parse(JSON.stringify(DEFAULT_CATALOG));
+      localStorage.setItem('alasoad_catalog_v2', JSON.stringify(catalog));
+      openPricesModal();
+      populatePresetDropdown();
+      showToast('تمت استعادة الأسعار والأوزان الافتراضية', '🔄');
+    }
+
+    // حاسبة التحويل السريعة (طن ↔ سيخة / لفة)
+    function openConverterModal() {
+      const sel = document.getElementById('conv-item-select');
+      sel.innerHTML = catalog.map(i => `<option value="${i.id}">${i.name}</option>`).join('');
+      document.getElementById('conv-tons').value = '1';
+      convertFromTons();
+      const m = document.getElementById('converter-modal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function closeConverterModal() {
+      const m = document.getElementById('converter-modal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    function runConverter() {
+      convertFromTons();
+    }
+
+    function convertFromTons() {
+      const id = document.getElementById('conv-item-select').value;
+      const item = catalog.find(i => i.id === id);
+      if (!item) return;
+
+      document.getElementById('conv-pieces-lbl').textContent = `العدد بالـ${item.pieceUnit}`;
+      const tons = parseFloat(document.getElementById('conv-tons').value) || 0;
+      const pieces = Math.round(tons * item.piecesPerTon);
+      document.getElementById('conv-pieces').value = pieces > 0 ? pieces : '';
+
+      const cost = Math.round(tons * item.tonPrice);
+      document.getElementById('conv-rate-info').textContent = `الطن من ${item.name} = ${item.piecesPerTon} ${item.pieceUnit} (سعر الـ${item.pieceUnit}: ${formatNumber(Math.round(item.tonPrice / item.piecesPerTon))})`;
+      document.getElementById('conv-money-info').textContent = `التكلفة التقديرية: ${formatNumber(cost)} جنيه`;
+    }
+
+    function convertFromPieces() {
+      const id = document.getElementById('conv-item-select').value;
+      const item = catalog.find(i => i.id === id);
+      if (!item) return;
+
+      const pieces = parseFloat(document.getElementById('conv-pieces').value) || 0;
+      const tons = pieces / item.piecesPerTon;
+      document.getElementById('conv-tons').value = tons > 0 ? Number(tons.toFixed(3)) : '';
+
+      const piecePrice = Math.round(item.tonPrice / item.piecesPerTon);
+      const cost = Math.round(pieces * piecePrice);
+      document.getElementById('conv-rate-info').textContent = `${formatNumber(pieces)} ${item.pieceUnit} = ${tons.toFixed(3)} طن`;
+      document.getElementById('conv-money-info').textContent = `التكلفة التقديرية: ${formatNumber(cost)} جنيه`;
+    }
+
+    function transferConverterToInvoice() {
+      const id = document.getElementById('conv-item-select').value;
+      const pieces = parseFloat(document.getElementById('conv-pieces').value) || 0;
+      if (pieces <= 0) {
+        showToast('أدخل العدد أولاً', '⚠️');
+        return;
+      }
+      document.getElementById('select-preset-item').value = id;
+      setSellMode('piece');
+      document.getElementById('inp-qty').value = pieces;
+      updateLiveItemCalc();
+      closeConverterModal();
+      addItemToInvoice();
+    }
+
+    function generateInvoiceNo() {
+      const rnd = Math.floor(1000 + Math.random() * 9000);
+      document.getElementById('inp-inv-no').value = rnd;
+      updatePreview();
+    }
+
+    function resetInvoice() {
+      invoiceItems = [];
+      document.getElementById('inp-customer').value = '';
+      document.getElementById('inp-phone').value = '';
+      document.getElementById('inp-inv-no').value = '';
+      document.getElementById('inp-paid').value = '0';
+      document.getElementById('inp-qty').value = '';
+      setTodayDate();
+      updateLiveItemCalc();
+      renderAddedItemsList();
+      updatePreview();
+      showToast('تم تجهيز فاتورة جديدة', '🧹');
+    }
+
+    function setTodayDate() {
+      const today = new Date();
+      const dd = String(today.getDate()).padStart(2, '0');
+      const mm = String(today.getMonth() + 1).padStart(2, '0');
+      const yyyy = today.getFullYear();
+      document.getElementById('inp-date').value = `${dd}/${mm}/${yyyy}`;
+    }
+
+    function showToast(message, icon = '✅') {
+      const toast = document.getElementById('toast');
+      document.getElementById('toast-msg').textContent = message;
+      document.getElementById('toast-icon').textContent = icon;
+      toast.classList.remove('hidden');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 3000);
+    }
+
+    window.onload = function () {
+      setupIphonePwaAssets();
+      setTodayDate();
+      loadCatalog();
+      renderAddedItemsList();
+      updatePreview();
+    };
+  </script>
+</body>
+</html>
